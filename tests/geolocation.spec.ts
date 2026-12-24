@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function expectEmptyLocation(page: Page) {
-  for (const id of ['geo-coords', 'geo-accuracy', 'geo-altitude']) {
+  for (const id of ['geo-coords', 'geo-accuracy', 'geo-altitude', 'geo-distance']) {
     await expect(page.locator(`#${id}`)).toHaveText('—');
   }
 }
@@ -46,6 +46,7 @@ for (const [code, message] of [[1, 'Permission denied'], [2, 'Position unavailab
 
     await button.click();
     await shareLocation(page);
+    await expect(page.locator('#geo-distance')).toContainText('IP location unavailable');
 
     // Clearing must happen immediately, before a browser returns its error.
     await button.click();
@@ -82,6 +83,40 @@ test('initial and repeated failures keep location empty and allow another retry'
     expect(await page.evaluate(() => (window as any).geoRequests.length)).toBe(request);
   }
 });
+
+for (const ipFirst of [true, false]) {
+  test(`compares both estimates when the IP lookup finishes ${ipFirst ? 'first' : 'last'}`, async ({ page }) => {
+    let release: () => void;
+    const lookup = new Promise<void>(resolve => { release = resolve; });
+    await page.route('https://ipapi.co/**', async route => {
+      await lookup;
+      await route.fulfill({ json: { city: 'Example', latitude: 0, longitude: 0 } });
+    });
+    await page.reload();
+    if (ipFirst) {
+      release!();
+      await expect(page.locator('#ip-location')).toHaveText('Example');
+    }
+    const button = page.locator('#geo-run');
+    await expectEmptyLocation(page);
+    await button.click();
+    await page.evaluate(() => {
+      (window as any).geoRequests.at(-1).success({
+        timestamp: Date.now(),
+        coords: { latitude: 0, longitude: 1, accuracy: 10 },
+      });
+    });
+    if (!ipFirst) {
+      await expect(page.locator('#geo-distance')).toContainText('Waiting');
+      release!();
+    }
+    await expect(page.locator('#geo-distance')).toContainText('Example is about 69 mi (111 km)');
+    await button.click();
+    await expectEmptyLocation(page);
+    await page.evaluate(() => (window as any).geoRequests.at(-1).error({ message: 'Denied' }));
+    await expectEmptyLocation(page);
+  });
+}
 
 for (const probe of ['user-agent', 'audio'] as const) {
   test(`accepts early location clicks while ${probe} initialization is pending`, async ({ page }) => {

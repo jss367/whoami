@@ -17,17 +17,24 @@
       <h2 id="headline-heading">What this page learned about you</h2>
       <p>Without asking for a single permission, any website can see that:</p>
       <ul id="headline-facts" class="facts-list" aria-live="polite"><li>Analyzing…</li></ul>
+      <p class="note activity-link"><a href="#activity">See your activity on this page</a> · Counts and pointer movement stay in this tab until you leave.</p>
     </section>
 
     <section>
       <h2>Browser fingerprint summary</h2>
       <div class="grid">
         <div class="card"><h3>Combined fingerprint</h3><p id="fp-hash" class="value">Computing…</p></div>
-        <div class="card"><h3>Estimated uniqueness</h3><p id="fp-uniqueness" class="value">Analyzing…</p></div>
+        <div class="card"><h3>Fingerprinting potential</h3><p id="fp-uniqueness" class="value">Analyzing…</p></div>
         <div class="card"><h3>Signals collected</h3><p id="fp-signals" class="value">Gathering…</p></div>
-        <div class="card"><h3>Hash stability</h3><p id="fp-stability" class="value">Checking…</p><p class="note">Compares canvas, WebGL, and audio hashes to your previous visit (uses localStorage). Reload to populate.</p></div>
+        <div class="card"><h3>Fingerprint stability</h3><p id="fp-stability" class="value">Checking…</p></div>
       </div>
       <p class="note">This hash combines canvas, WebGL, audio, font, screen, and browser signals into a single fingerprint. Sites use similar techniques to track you without cookies.</p>
+      <div class="card comparison">
+        <h3>What changed since your last visit?</h3>
+        <div id="changes" aria-live="polite">Checking for a previous visit…</div>
+        <p class="note">Try resizing this window, changing display settings, or switching to a VPN, then reload. The IP address, window size, pixel ratio, and color scheme are compared separately from the fingerprint.</p>
+        <p class="note">When local storage is available, this page saves one set of hashes for the next comparison. <a href="#visits">Try clearing only the visit cookie</a>.</p>
+      </div>
     </section>
 
     <section>
@@ -63,6 +70,7 @@
         <div class="card"><h3>Detected browser</h3><p id="browser-name" class="value">Detecting…</p><p class="note">Extracted from User-Agent Client Hints (<code>navigator.userAgentData.brands</code>) when available, with UA-string fallback for Firefox/Safari.</p></div>
         <div class="card"><h3>User agent</h3><p id="user-agent" class="value"></p><p class="note why">Sent with every request. The exact version string splits users into small groups.</p></div>
         <div class="card"><h3>Platform</h3><p id="platform" class="value"></p><p class="note why">Your OS and CPU architecture, such as Apple Silicon versus Intel.</p></div>
+        <div class="card"><h3>Phone model</h3><p id="device-model" class="value">Checking…</p><p class="note why">Some mobile browsers share the device model when a site asks for more details.</p></div>
         <div class="card"><h3>Languages</h3><p id="languages" class="value"></p><p class="note why">An unusual set or order of languages is highly identifying.</p></div>
         <div class="card"><h3>Do Not Track</h3><p id="dnt" class="value"></p><p class="note why">Most sites ignore this, and turning it on makes you slightly more distinctive.</p></div>
         <div class="card"><h3>Cookies enabled</h3><p id="cookies" class="value"></p><p class="note why">Cookies are the classic tracker, but fingerprinting works even with them off.</p></div>
@@ -90,6 +98,30 @@
       </div>
     </section>
 
+    <section id="activity" aria-labelledby="activity-heading">
+      <h2 id="activity-heading">Your activity on this page</h2>
+      <p>These totals disappear when you reload or leave. The page counts copy actions without reading your clipboard.</p>
+      <div class="card activity-panel">
+        <div class="activity-stats">
+          <div><h3>Time on page</h3><p id="elapsed">0:00</p></div>
+          <div><h3>Furthest scroll</h3><p id="scroll-depth">0%</p></div>
+          <div><h3>Clicks</h3><p id="click-count">0</p></div>
+          <div><h3>Copy actions</h3><p id="copy-count">0</p></div>
+          <div><h3>Times hidden</h3><p id="hidden-count">0</p></div>
+          <div class="longest">
+            <h3>Longest in view</h3>
+            <p id="longest-section">Measuring…</p>
+          </div>
+        </div>
+        <div class="heatmap">
+          <h3>Pointer heatmap</h3>
+          <canvas id="heatmap" width="384" height="192" role="img" aria-label="Pointer movement by area of the browser window" aria-describedby="heatmap-note"></canvas>
+          <p id="heatmap-note" class="note">Move your pointer or swipe to light up areas of the window.</p>
+        </div>
+      </div>
+      <p class="note">Switch tabs and come back to see the hidden count change. Several sections can be in view at once. The timer for each section pauses while the page is hidden.</p>
+    </section>
+
     <section>
       <h2>Screen &amp; rendering</h2>
       <div class="grid">
@@ -97,6 +129,7 @@
         <div class="card"><h3>Viewport</h3><p id="viewport" class="value"></p><p class="note why">Changes as you resize, which helps link activity within a session.</p></div>
         <div class="card"><h3>Pixel ratio</h3><p id="pixel-ratio" class="value"></p><p class="note why">Reveals HiDPI displays and your current zoom level.</p></div>
         <div class="card"><h3>Color depth</h3><p id="color-depth" class="value"></p><p class="note why">Almost always 24-bit, so it adds little on its own.</p></div>
+        <div class="card"><h3>Multiple displays</h3><p id="extended" class="value">Checking…</p><p class="note why">Some browsers reveal whether your desktop extends across screens. The exact number and layout require more access.</p></div>
       </div>
     </section>
 
@@ -127,6 +160,11 @@
         <div class="card"><h3>Accuracy</h3><p id="geo-accuracy" class="value">—</p></div>
         <div class="card"><h3>Altitude</h3><p id="geo-altitude" class="value">—</p></div>
       </div>
+      <div class="card comparison">
+        <h3>How close was the IP estimate?</h3>
+        <p class="value" id="geo-distance" aria-live="polite">—</p>
+        <p class="note">Share your location to compare the two estimates. Your browser calculates the straight-line distance locally. A VPN or mobile network can put the IP estimate far away.</p>
+      </div>
     </section>
 
     <section>
@@ -139,14 +177,25 @@
       </div>
     </section>
 
-    <section>
+    <section id="visits">
       <h2>Visits to this site</h2>
-      <p>This uses a single first-party cookie to keep track of how many times you have opened this page.</p>
+      <p>Each page load adds a visit in two places. Clear just the visit cookie and compare the counters after the page reloads.</p>
       <div class="grid">
-        <div class="card"><h3>Visit count</h3><p id="visit-count" class="value">Checking…</p></div>
-        <div class="card"><h3>Last visit</h3><p id="last-visit" class="value">Checking…</p></div>
+        <div class="card">
+          <h3>Cookie visits</h3>
+          <p id="visit-count" class="value">Checking…</p>
+          <p id="last-visit" class="note"></p>
+          <button type="button" id="reset-cookie" disabled>Clear visit cookie and reload</button>
+        </div>
+        <div class="card"><h3>Local storage visits</h3><p id="local-count" class="value">Checking…</p><p class="note why">This separate count and the fingerprint hashes can survive a cookie reset. Clearing site data can erase both.</p></div>
+        <div class="card"><h3>Tab history</h3><p id="history-length" class="value">Checking…</p><p class="note why">Includes this page and navigation within pages. The count doesn’t reveal the URLs.</p></div>
+        <div class="card">
+          <h3>Other whoami tabs</h3>
+          <p id="other-tabs" class="value" aria-live="polite">Checking…</p>
+          <p class="note why">Copies of this page can signal each other in the same browser. Sleeping tabs may stop responding.</p>
+          <a href="#visits" target="_blank" rel="noopener" id="new-tab">Open another tab</a>
+        </div>
       </div>
-      <p class="note">You can clear your browser cookies to reset this counter. Only this site can read the cookie.</p>
     </section>
 
     <section>
@@ -186,6 +235,8 @@
     <p><a href="https://github.com/jss367/whoami" target="_blank" rel="noopener noreferrer">View source on GitHub</a></p>
   </footer>
 
+  <script src="visits.js"></script>
   <script src="script.js"></script>
+  <script src="activity.js"></script>
 </body>
 </html>

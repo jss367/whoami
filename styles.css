@@ -64,6 +64,8 @@ section p {
 }
 
 .card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -166,6 +168,97 @@ button:disabled {
 
 .headline p {
   margin: 0 0 0.75rem;
+}
+
+.headline .activity-link {
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+
+.comparison {
+  margin-top: 1rem;
+}
+
+.comparison p:last-child {
+  margin-bottom: 0;
+}
+
+.change-group {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 0.4rem;
+  align-items: baseline;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.change-group div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.change-group span {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.changed {
+  color: #ffd28c;
+}
+
+.unchanged {
+  color: var(--accent);
+}
+
+.activity-panel {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 1.5rem;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.activity-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 0.75rem;
+  align-content: center;
+}
+
+.activity-stats p {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.55rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.longest p {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.heatmap {
+  min-width: 0;
+}
+
+#heatmap {
+  display: block;
+  width: 100%;
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 0.5rem;
+}
+
+#heatmap-note {
+  margin: 0.5rem 0 0;
+}
+
+@media (max-width: 760px) {
+  .activity-panel, .change-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .facts-list {
