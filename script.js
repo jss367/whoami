@@ -45,10 +45,39 @@ const sha256 = async (message) => {
   return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
 };
 
+// The two estimates can arrive in either order. Only the IP lookup is automatic.
+let ipPoint; // undefined while loading, null if unavailable
+let browserPoint = null;
+
+const locationPoint = ({ latitude, longitude }) => {
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+      !Number.isFinite(longitude) || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
+};
+
+const updateDistance = () => {
+  if (!browserPoint) return setValue('geo-distance', '—');
+  if (ipPoint === undefined) return setValue('geo-distance', 'Waiting for the IP estimate…');
+  if (!ipPoint) return setValue('geo-distance', 'IP location unavailable. Cannot compare distances.');
+
+  // Haversine distance on a sphere with Earth's mean radius.
+  const radians = degrees => degrees * Math.PI / 180;
+  const a = Math.sin(radians(browserPoint.latitude - ipPoint.latitude) / 2) ** 2
+    + Math.cos(radians(ipPoint.latitude)) * Math.cos(radians(browserPoint.latitude))
+    * Math.sin(radians(browserPoint.longitude - ipPoint.longitude) / 2) ** 2;
+  const km = 2 * 6371 * Math.asin(Math.sqrt(Math.min(1, a)));
+  const format = n => n.toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 1 : 0 });
+  const distance = km < 0.1 ? 'within 100 meters of' : `about ${format(km / 1.609344)} mi (${format(km)} km) from`;
+  const place = facts.location === 'Unavailable' ? '' : ` for ${facts.location}`;
+  setValue('geo-distance', `The IP estimate${place} is ${distance} the location your browser shared.`);
+};
+
 const loadIpData = async () => {
   const start = performance.now();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch('https://ipapi.co/json/');
+    const response = await fetch('https://ipapi.co/json/', { signal: controller.signal, cache: 'no-store' });
     if (!response.ok) throw new Error('IP lookup failed');
     const data = await response.json();
     setValue('ip', data.ip || 'Unavailable');
@@ -57,14 +86,19 @@ const loadIpData = async () => {
     setValue('hostname', data.hostname || 'Unavailable');
     facts.location = formatLocation(data);
     facts.isp = data.org;
+    facts.ip = data.ip;
+    ipPoint = locationPoint(data);
   } catch (error) {
+    ipPoint = null;
     setValue('ip', 'Unavailable');
     setValue('ip-location', 'Unable to fetch IP-based location');
     setValue('asn', 'Unavailable');
     setValue('hostname', 'Unavailable');
   } finally {
-    return Math.round(performance.now() - start);
+    clearTimeout(timeout);
+    updateDistance();
   }
+  return Math.round(performance.now() - start);
 };
 
 const measureLatency = async () => {
@@ -208,12 +242,14 @@ const loadBrowserData = async () => {
 
   if (navigator.userAgentData?.getHighEntropyValues) {
     try {
-      const { architecture, bitness, platform: uaPlatform } = await navigator.userAgentData.getHighEntropyValues([
+      const { architecture, bitness, platform: uaPlatform, model } = await navigator.userAgentData.getHighEntropyValues([
         'architecture',
         'bitness',
-        'platform'
+        'platform',
+        'model'
       ]);
 
+      facts.model = model?.trim();
       const platformParts = [uaPlatform || platform];
       if (architecture) platformParts.push(architecture);
       if (bitness) platformParts.push(`${bitness}-bit`);
@@ -224,6 +260,7 @@ const loadBrowserData = async () => {
   }
 
   setValue('platform', platform);
+  setValue('device-model', facts.model || 'Not reported');
   facts.platform = platform;
   facts.cores = navigator.hardwareConcurrency;
   facts.memory = navigator.deviceMemory;
@@ -242,6 +279,9 @@ const loadScreenData = () => {
   setValue('viewport', `${window.innerWidth} x ${window.innerHeight}`);
   setValue('pixel-ratio', window.devicePixelRatio || 1);
   setValue('color-depth', `${colorDepth}-bit`);
+  const extended = window.screen.isExtended;
+  setValue('extended', extended === undefined ? 'Not supported' :
+    extended ? 'Multiple displays detected' : 'No additional display reported');
   facts.screen = `${width} x ${height}`;
 };
 
@@ -251,40 +291,6 @@ const loadTimeData = () => {
   setValue('timezone', facts.timezone || 'Unknown');
   setValue('referrer', document.referrer || 'None');
   setValue('page-url', window.location.href);
-};
-
-const getCookie = (name) => {
-  const match = document.cookie.match(new RegExp(`(^|; )${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[2]) : null;
-};
-
-const setCookie = (name, value, maxAgeSeconds) => {
-  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; samesite=Lax`;
-};
-
-const loadVisitData = () => {
-  if (!navigator.cookieEnabled) {
-    setValue('visit-count', 'Cookies disabled');
-    setValue('last-visit', 'Cookies disabled');
-    return;
-  }
-
-  const COOKIE_NAME = 'whoami_visit';
-  const MAX_AGE = 60 * 60 * 24 * 365; // one year
-  const existing = getCookie(COOKIE_NAME);
-  const now = new Date();
-
-  try {
-    const parsed = existing ? JSON.parse(existing) : { count: 0, last: null };
-    const nextData = { count: parsed.count + 1, last: now.toISOString() };
-    setCookie(COOKIE_NAME, JSON.stringify(nextData), MAX_AGE);
-
-    setValue('visit-count', `${nextData.count} time${nextData.count === 1 ? '' : 's'}`);
-    setValue('last-visit', parsed.last ? new Date(parsed.last).toLocaleString() : 'This is your first visit');
-  } catch (error) {
-    setValue('visit-count', 'Unable to read visit data');
-    setValue('last-visit', 'Try reloading the page');
-  }
 };
 
 const loadConnectionData = () => {
@@ -515,10 +521,14 @@ const loadBatteryData = async () => {
 };
 
 const runGeolocation = () => new Promise((resolve) => {
+  browserPoint = null;
+  updateDistance();
   ['geo-coords', 'geo-accuracy', 'geo-altitude'].forEach(id => setValue(id, '—'));
   setValue('geo-status', 'Waiting for permission…');
   navigator.geolocation.getCurrentPosition((pos) => {
     const { latitude, longitude, accuracy, altitude } = pos.coords;
+    browserPoint = locationPoint(pos.coords);
+    updateDistance();
     setValue('geo-status', `Location shared at ${new Date(pos.timestamp).toLocaleTimeString()}`);
     setValue('geo-coords', `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
     setValue('geo-accuracy', `${Math.round(accuracy)} meters`);
@@ -571,9 +581,10 @@ const renderHeadline = () => {
   const gpu = cleanGpuName(facts.gpu);
 
   const items = [
-    facts.location && facts.location !== 'Unavailable' && `You're near ${facts.location} (from your IP address)`,
+    facts.location && facts.location !== 'Unavailable' && `Your IP address points to ${facts.location}`,
     facts.isp && `Your internet provider is ${facts.isp}`,
     device,
+    facts.model && `Your device reports model ${facts.model}`,
     gpu && `Your graphics hardware is ${gpu}`,
     facts.screen && `Your screen is ${facts.screen}`,
     facts.timezone && `Your clock is set to ${facts.timezone}`,
@@ -655,55 +666,6 @@ const loadPermissionsStatus = async () => {
   setValue('permissions', results.join(' • '));
 };
 
-const checkHashStability = (hashes) => {
-  const tracked = ['canvas', 'webgl', 'audio'];
-
-  let storage;
-  try {
-    const t = '__whoami_test__';
-    localStorage.setItem(t, t);
-    localStorage.removeItem(t);
-    storage = localStorage;
-  } catch (_) {
-    setValue('fp-stability', 'localStorage unavailable — cannot compare across visits.');
-    return;
-  }
-
-  const results = tracked.map((key) => {
-    const cur = hashes[key];
-    if (!cur || cur === 'blocked' || cur === 'unsupported') return { key, status: 'unavailable' };
-    const storageKey = `whoami:prev:${key}`;
-    const prev = storage.getItem(storageKey);
-    storage.setItem(storageKey, cur);
-    if (!prev) return { key, status: 'new' };
-    return { key, status: prev === cur ? 'stable' : 'changed' };
-  });
-
-  const usable = results.filter((r) => r.status !== 'unavailable');
-  if (usable.length === 0) {
-    setValue('fp-stability', 'No comparable signals available.');
-    return;
-  }
-
-  const newSig = usable.filter((r) => r.status === 'new');
-  if (newSig.length === usable.length) {
-    setValue('fp-stability', 'First visit — reload the page to compare canvas, WebGL, and audio hashes against this session.');
-    return;
-  }
-
-  const stable = usable.filter((r) => r.status === 'stable');
-  const changed = usable.filter((r) => r.status === 'changed');
-  const fmt = (arr) => arr.map((r) => r.key).join(', ');
-
-  if (changed.length === 0) {
-    setValue('fp-stability', `${stable.length} of ${usable.length} hardware signals (${fmt(stable)}) match the stored previous values — stable across reloads in this session. Cross-session linkability also depends on whether the browser regenerates these on a fresh launch (e.g. Brave farbles per-session, so reload-stable values can still differ across sessions).`);
-  } else if (stable.length === 0) {
-    setValue('fp-stability', `All ${changed.length} hardware signals (${fmt(changed)}) changed since last visit — this browser is randomizing fingerprint signals (Brave farbling, JShelter, CanvasBlocker, Tor, etc.).`);
-  } else {
-    setValue('fp-stability', `Partial randomization: ${changed.length} changed (${fmt(changed)}), ${stable.length} stable (${fmt(stable)}).`);
-  }
-};
-
 const detectBrowserClass = async (voicesData) => {
   if (navigator.brave && typeof navigator.brave.isBrave === 'function') {
     try {
@@ -746,11 +708,9 @@ const detectBrowserClass = async (voicesData) => {
 };
 
 const loadFingerprintSummary = async (hashes) => {
-  const validHashes = Object.entries(hashes).filter(([, v]) => v && v !== 'blocked' && v !== 'unsupported' && v !== 'none' && v !== 'timeout');
+  const validHashes = Object.entries(hashes).filter(([, value]) => signalAvailable(value));
   const signalCount = validHashes.length;
   setValue('fp-signals', `${signalCount} of ${Object.keys(hashes).length} signals`);
-
-  checkHashStability(hashes);
 
   if (signalCount === 0) {
     setValue('fp-hash', 'Unable to compute');
@@ -775,10 +735,25 @@ const loadFingerprintSummary = async (hashes) => {
   } else {
     setValue('fp-uniqueness', 'Low entropy — limited fingerprinting signals available.');
   }
+  return hash;
 };
 
 const init = async () => {
   setupGeolocation();
+  setupTabs();
+  loadVisitData();
+  loadScreenData();
+  loadCSSPreferences();
+  window.addEventListener('resize', loadScreenData);
+  window.screen.addEventListener?.('change', loadScreenData);
+
+  // Compare the window as it was on arrival, even if it is resized during a probe.
+  const screenRaw = `${window.screen.width}x${window.screen.height}x${window.screen.colorDepth}`;
+  const extras = {
+    viewport: `${window.innerWidth}x${window.innerHeight}`,
+    ratio: window.devicePixelRatio,
+    scheme: document.getElementById('pref-color-scheme').textContent,
+  };
   const renderTime = Math.round(performance.now());
   const ipLookup = loadIpData();
   await loadBrowserData();
@@ -792,10 +767,7 @@ const init = async () => {
   const pluginsData = loadPlugins();
 
   // Non-fingerprint sections
-  loadScreenData();
-  loadCSSPreferences();
   loadTimeData();
-  loadVisitData();
   loadMediaDevices();
   loadStorageEstimate();
   loadPermissionsStatus();
@@ -807,11 +779,10 @@ const init = async () => {
 
   // Wait for async fingerprint data, then compute summary
   const voicesData = await voicesPromise;
-  const screenRaw = `${window.screen.width}x${window.screen.height}x${window.screen.colorDepth}`;
   const screenHash = await sha256(screenRaw);
   const uaHash = await sha256(navigator.userAgent);
 
-  await loadFingerprintSummary({
+  const inputs = {
     canvas: canvasHash,
     webgl: webglHash,
     audio: audioHash,
@@ -820,13 +791,14 @@ const init = async () => {
     plugins: pluginsData,
     screen: screenHash,
     ua: uaHash,
-  });
-
+  };
+  const combined = await loadFingerprintSummary(inputs);
   renderHeadline();
 
   const ipDuration = await ipLookup;
   updatePerformanceData(renderTime, ipDuration);
   renderHeadline();
+  await compareVisits(inputs, combined, { ...extras, ip: facts.ip });
 };
 
 document.addEventListener('DOMContentLoaded', init);
